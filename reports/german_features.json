@@ -1,0 +1,52 @@
+{
+  "dataset": "german",
+  "train": 600,
+  "validation": 200,
+  "reserved": 200,
+  "variants": {
+    "application": {
+      "added": [
+        "checking",
+        "months",
+        "history",
+        "purpose",
+        "amount",
+        "savings",
+        "employment",
+        "installment",
+        "guarantor",
+        "residence",
+        "property",
+        "other_plans",
+        "housing",
+        "credits",
+        "job",
+        "dependents",
+        "telephone"
+      ],
+      "n_features": 17,
+      "roc_auc": 0.7241666666666666,
+      "average_precision": 0.5277242862092277,
+      "brier": 0.19687043915118388
+    },
+    "monthly_principal": {
+      "added": [
+        "principal_per_month"
+      ],
+      "n_features": 18,
+      "roc_auc": 0.7236904761904762,
+      "average_precision": 0.5281853877285241,
+      "brier": 0.19740861283390373
+    },
+    "term_and_interaction": {
+      "added": [
+        "term_band",
+        "amount_x_months"
+      ],
+      "n_features": 20,
+      "roc_auc": 0.7202380952380951,
+      "average_precision": 0.5201463822936148,
+      "brier": 0.20043046656297514
+    }
+  }
+}
