@@ -2,11 +2,15 @@
 
 [![Credit lab checks](https://github.com/Aymanbouzian/credit-risk-mlops/actions/workflows/checks.yml/badge.svg)](https://github.com/Aymanbouzian/credit-risk-mlops/actions/workflows/checks.yml)
 
+**[Open the live demo ↗](https://aymanbouzian.github.io/credit-risk-mlops/)** · [Watch the walkthrough](reports/demo.mp4) · [Read the model card](MODEL_CARD.md)
+
+Try the [loan simulator](https://aymanbouzian.github.io/credit-risk-mlops/#simulator) with a fictional example. The browser runs the trained model and calculates feature contributions on your device. No sign-in or installation is required.
+
 **How much can a team learn by reviewing just 10% of a sample?** In a holdout of 200 historical credit records, the 20 highest scores identified **13 of 60 adverse labels**, compared with 6 expected from random selection. The other 47 were outside that review budget.
 
-[Watch the dashboard demo](reports/demo.mp4) · [Read the model card](MODEL_CARD.md) · [Explore the notebook](notebooks/01_eda.ipynb) · [Inspect all results](reports/evaluation.json)
+[Adjust the review budget](https://aymanbouzian.github.io/credit-risk-mlops/#review) · [Explore the notebook](notebooks/01_eda.ipynb) · [Inspect all results](reports/evaluation.json)
 
-![CreditLab showing a 36.6% model estimate for a fictional 3,500 DM loan over 24 months, with controls to compare three terms](reports/dashboard.png)
+[![CreditLab showing a 36.6% model estimate for a fictional 3,500 DM loan over 24 months, with controls to compare three terms](reports/dashboard.png)](https://aymanbouzian.github.io/credit-risk-mlops/)
 
 This is an educational experiment using [UCI Statlog German Credit](https://archive.ics.uci.edu/dataset/144/statlog+german+credit+data) by Hans Hofmann. It estimates a historical label with no specified default horizon. Use only fictional examples. The data and model are unsuitable for real lending decisions.
 
@@ -24,7 +28,13 @@ Calibration helped the forest on average across the training folds, but the raw 
 
 ![Precision and recall alongside ten calibration bands on the reserved sample](reports/performance.png)
 
-## Run the demo
+## How the live demo works
+
+[GitHub Actions](.github/workflows/pages.yml) trains the frozen model, exports all 250 trees, preprocessing parameters and sigmoid calibration, and publishes the interface on GitHub Pages. The [browser scorer](web/forest.js) uses the same feature order and explanation paths as Python. Before deployment, [parity checks](check_pages.py) compare scores and contributions with the fitted Python pipeline.
+
+The published bundle includes aggregate data and model parameters. The simulator runs locally in the browser and sends no form values to a server. To use the Python API, run the project locally.
+
+## Run the demo locally
 
 From the repository root, use Docker Compose to build one image and run both local services. The image downloads the checksum-verified UCI data and trains the frozen model during the build. The raw data and trained artifact stay out of Git.
 
