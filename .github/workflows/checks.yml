@@ -42,6 +42,9 @@ jobs:
           curl -fsS http://localhost:8000/health
           curl -fsS http://localhost:8000/metrics
           curl -fsS http://localhost:8501/_stcore/health
+          curl -fsS -o /dev/null http://localhost:8501/
+          curl -fsS -o /dev/null http://localhost:8501/lab/report
+          curl -fsS -o /dev/null http://localhost:8501/lab/explore
           python smoke.py
       - if: always()
         run: docker compose down

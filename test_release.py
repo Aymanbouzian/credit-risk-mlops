@@ -76,20 +76,53 @@ class ReleaseTests(unittest.TestCase):
         self.assertAlmostEqual(parts["c"], 0.)
         self.assertAlmostEqual(result["baseline"] + sum(parts.values()), result["score"])
 
-    @unittest.skipUnless(find_spec("streamlit") and Path("artifacts/model.joblib").exists(),
-                         "Run python train.py with the demo dependencies to test the UI")
+    @unittest.skipUnless(find_spec("fastapi"), "Install demo dependencies to test the UI")
     def test_dashboard(self):
-        from streamlit.testing.v1 import AppTest
-        app = AppTest.from_file("dashboard.py", default_timeout=60).run()
-        self.assertFalse(app.exception)
-        self.assertFalse(app.error)
-        self.assertEqual(len(app.tabs), 5)
-        def scenario_score():
-            return next(m.value for m in app.metric if m.label.startswith("Estimated probability"))
+        from fastapi.testclient import TestClient
+        import dashboard
+        import serving
 
-        old = scenario_score()
-        app.number_input(key="scenario_months").set_value(48).run()
-        self.assertNotEqual(old, scenario_score())
-        app.button[0].click().run()
-        self.assertEqual(old, scenario_score())
-        self.assertFalse(app.exception)
+        risk.load("german")  # Prepare the verified local file even when this test runs alone.
+        with TestClient(dashboard.app) as client:
+            self.assertEqual(client.get("/_stcore/health").text, "ok")
+            index = client.get("/")
+            self.assertEqual(index.content, Path("web/index.html").read_bytes())
+            self.assertEqual(client.get("/assets/index.html").content, index.content)
+            for asset in ["app.js", "ui.js", "report.js", "simulator.js", "style.css",
+                          "lab.css", "mark.svg", "dm-sans.woff2"]:
+                response = client.get(f"/assets/{asset}")
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.content)
+            self.assertEqual(client.get("/assets/data/german.data").status_code, 404)
+            report = client.get("/lab/report")
+            self.assertEqual(report.content, Path("reports/evaluation.json").read_bytes())
+            groups = client.get("/lab/explore").json()
+            self.assertEqual(set(groups), {"months", "amount", "checking", "employment", "purpose"})
+            for rows in groups.values():
+                self.assertEqual(sum(row["n"] for row in rows), 600)
+                self.assertEqual(sum(row["bad"] for row in rows), 180)
+                for row in rows:
+                    self.assertEqual(set(row), {"label", "n", "bad"})
+            self.assertEqual([r["bad"] for r in groups["months"]], [43, 78, 31, 28])
+            self.assertEqual([r["bad"] for r in groups["amount"]], [84, 96])
+            for field in ("checking", "employment", "purpose"):
+                self.assertEqual([r["label"] for r in groups[field]],
+                                 list(serving.FIELDS[field]["choices"].values()))
+            invalid = client.post("/predict", json={"extra": "private-text"})
+            self.assertEqual(invalid.status_code, 422)
+            self.assertNotIn("private-text", invalid.text)
+
+    @unittest.skipUnless(find_spec("fastapi") and Path("artifacts/model.joblib").exists(),
+                         "Train the model to test the browser simulator")
+    def test_dashboard_simulator(self):
+        from fastapi.testclient import TestClient
+        import dashboard
+
+        with TestClient(dashboard.app) as client:
+            info = client.get("/model/info").json()
+            self.assertEqual(info["version"], client.get("/lab/report").json()["version"])
+            original = info["example"]
+            result = client.post("/predict", json=original).json()
+            changed = client.post("/explain", json=dict(original, months=48)).json()
+            self.assertNotEqual(result["score"], changed["score"])
+            self.assertEqual(result, client.post("/predict", json=original).json())

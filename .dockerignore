@@ -16,3 +16,5 @@ reports/*
 !api.py
 !serving.py
 !dashboard.py
+!web/
+!web/**
