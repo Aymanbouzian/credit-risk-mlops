@@ -1,79 +1,111 @@
-# Credit risk scoring lab
+# Credit risk lab
 
-How well can logistic regression distinguish historical good and bad credit labels? This repository contains a reproducible baseline and an [executed exploratory notebook](notebooks/01_eda.ipynb) using UCI German Credit. The labels have no specified default horizon. This educational example is unsuitable for real lending decisions.
+[![Credit lab checks](https://github.com/Aymanbouzian/credit-risk-mlops/actions/workflows/checks.yml/badge.svg)](https://github.com/Aymanbouzian/credit-risk-mlops/actions/workflows/checks.yml)
 
-## Loan amount looks different once you account for duration
+**How much can a team learn by reviewing just 10% of a sample?** In a holdout of 200 historical credit records, the 20 highest scores identified **13 of 60 adverse labels**, compared with 6 expected from random selection. The other 47 were outside that review budget.
 
-In the 600 training records, **32%** of loans above the median amount had a bad-credit label, compared with **28%** of loans at or below the median. The higher-amount group had a *lower* share within each duration band that included both groups.
+[Watch the 26-second demo](reports/demo.mp4) · [Read the model card](MODEL_CARD.md) · [Explore the notebook](notebooks/01_eda.ipynb) · [Inspect all results](reports/evaluation.json)
 
-![Bad-credit labels increased from 19.4% for loans up to 12 months to 50.0% for loans over 36 months. The longest loans have the widest interval.](reports/duration.png)
+![Dashboard with held-out results, confidence intervals and an interactive review budget](reports/dashboard.png)
 
-Loan size and duration are related (Spearman correlation 0.62). All 56 loans longer than 36 months were above the median amount, so there is no smaller-loan comparison for that band. The [notebook](notebooks/01_eda.ipynb) shows counts, missing-value checks, distributions and uncertainty. These comparisons describe the sample and cannot establish cause and effect.
+This is an educational experiment using [UCI Statlog German Credit](https://archive.ics.uci.edu/dataset/144/statlog+german+credit+data) by Hans Hofmann. It estimates a historical label with no specified default horizon. Use only fictional examples. The data and model are unsuitable for real lending decisions.
 
-## Do amount and duration features improve predictions?
+## What the experiment found
 
-The training data suggested a relationship worth testing. I held the split, preprocessing and logistic regression settings fixed and added features in two steps. Each row includes the features above it.
+I compared logistic regression, random forest, XGBoost, LightGBM and CatBoost, each with raw scores, sigmoid calibration and isotonic calibration. Five shared training folds selected **random forest with sigmoid calibration** by the lowest mean Brier score. The 200 validation records informed earlier feature experiments. Only the frozen model was evaluated on the reserved 200 records.
 
-| German Credit model | Inputs | ROC AUC ↑ | Average precision ↑ | Brier score ↓ |
-| --- | ---: | ---: | ---: | ---: |
-| Original fields | 17 | **0.7242** | 0.5277 | **0.1969** |
-| Add principal per month | 18 | 0.7237 | **0.5282** | 0.1974 |
-| Add term band and amount × months | 20 | 0.7202 | 0.5201 | 0.2004 |
+| Test metric | Estimate | 95% stratified bootstrap interval |
+| --- | ---: | ---: |
+| ROC AUC | 0.779 | 0.705–0.847 |
+| Average precision | 0.596 | 0.501–0.715 |
+| Brier score | 0.166 | 0.140–0.193 |
 
-**I kept the original model.** The small gain in average precision from principal per month came with slightly worse ranking and probability error. The final variant performed worse on all three metrics. With just 200 validation cases, these differences are too small to establish which model will generalize best. The 200 reserved test cases remain unevaluated.
+Calibration helped the forest on average across the training folds, but the raw forest did slightly better on validation. The [model card](MODEL_CARD.md) explains that variation, subgroup uncertainty, three case explanations and the limits of the random split.
 
-[SQLite query](sql/german.sql) · [Comparison code](features.py) · [Full results](reports/german_features.json)
+![Precision and recall alongside ten calibration bands on the reserved sample](reports/performance.png)
 
-Principal per month is the original amount divided by the term, excluding interest and fees. The term bands match the notebook (up to 12, 13–24, 25–36 and over 36 months). The product allows the relationship between amount and predicted log odds to vary with duration. German Credit lacks measured income and transaction histories, so the second experiment below uses a separate data source.
+## Run the demo
 
-## Run from PowerShell with Python 3.11
+From the repository root, use Docker Compose to build one image and run both local services. The image downloads the checksum-verified UCI data and trains the frozen model during the build. The raw data and trained artifact stay out of Git.
 
-    python -m venv .venv
-    .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-    .\.venv\Scripts\python.exe risk.py german
-    .\.venv\Scripts\python.exe features.py german
-    .\.venv\Scripts\python.exe -m unittest -v
+```sh
+docker compose build api
+docker compose up -d --wait
+```
 
-The first run downloads [Statlog German Credit](https://archive.ics.uci.edu/dataset/144/statlog+german+credit+data) by Hans Hofmann from UCI if absent and verifies its SHA-256 digest. Original class 2 becomes 1 (bad credit). Age, personal status/sex and foreign worker status are omitted. Other features may still act as proxies.
+Open the [dashboard](http://127.0.0.1:8501) or [interactive API documentation](http://127.0.0.1:8000/docs). In **Simulator**, change the fictional loan term from 24 to 48 months and compare its contributions with the original example. Use **Restore example** to reset. Stop both services with `docker compose down`.
 
-### Reproduce the notebook and chart
+### Python 3.11 on Windows
 
-    .\.venv\Scripts\python.exe -m pip install -r requirements-eda.txt
-    .\.venv\Scripts\python.exe -m nbconvert --execute --to notebook --inplace notebooks/01_eda.ipynb
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-demo.txt
+.\.venv\Scripts\python.exe train.py
+.\.venv\Scripts\python.exe -m unittest -v
+.\.venv\Scripts\python.exe -m streamlit run dashboard.py --server.address 127.0.0.1
+```
 
-The notebook uses the same training indices as the model. It regenerates `reports/duration.png` and does not retrain the baseline.
+In a second PowerShell window, run the API from the same folder.
 
-### Home Credit and PostgreSQL
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn api:app --host 127.0.0.1 --no-access-log
+```
 
-The [PostgreSQL pipeline](sql/features.sql) has been tested on synthetic records. The results above are exclusively from German Credit. No real Home Credit performance is reported.
+On Linux or macOS, use `.venv/bin/python` in place of the Windows interpreter path. The dashboard and API call the same [scoring module](serving.py) independently. Both load the local artifact once. Restart them after retraining. Only load artifacts you built or trust.
 
-For the [Home Credit competition](https://www.kaggle.com/competitions/home-credit-default-risk/data), follow the access terms and place `application_train.csv`, `bureau.csv` and `installments_payments.csv` in the ignored `data/` folder. Use an authorized local PostgreSQL database with permission to create temporary tables. Set `CREDIT_RISK_DSN` for the current shell, using your own database name and connection settings. Keep passwords out of source files.
+### Try the API
 
-    .\.venv\Scripts\python.exe -m pip install -r requirements-postgres.txt
-    $env:CREDIT_RISK_DSN = "host=localhost dbname=credit_risk user=postgres"
-    .\.venv\Scripts\python.exe -m unittest -v test_features.HomeCreditSQL
-    .\.venv\Scripts\python.exe features.py home
+Run `python smoke.py` against a running API, or try the following PowerShell example. The example contains all 17 required fields. Unknown categories, extra keys and out-of-range values return HTTP 422.
 
-The SQL tests generate their own CSV files and work without Kaggle data. They skip when the connection variable is absent. The full command streams selected columns into [temporary tables](sql/schema.sql), checks application IDs and row order after joining, and writes aggregate validation results to `reports/home_features.json`. The database session closes before fitting models.
+```powershell
+$base = "http://127.0.0.1:8000"
+$example = (Invoke-RestMethod "$base/model/info").example | ConvertTo-Json
+Invoke-RestMethod "$base/predict" -Method Post -Body $example -ContentType "application/json"
+Invoke-RestMethod "$base/explain" -Method Post -Body $example -ContentType "application/json"
+```
 
-| Stage | Added inputs | Definition |
-| --- | --- | --- |
-| Application | 8 fields | Amounts, two external scores, contract type and income type. IDs and the target stay out of the inputs. |
-| Ratios | 4 ratios | Credit / income, annuity / income, credit / goods price and annuity / credit. Missing or nonpositive denominators yield null. |
-| History | 5 features | Prior loan count, debt / credit, number of settled installments, share settled late and mean days late across settled installments. |
+| Endpoint | Result |
+| --- | --- |
+| GET `/health` | Model readiness and version |
+| GET `/model/info` | Input dictionary, units, allowed values and fictional example |
+| GET `/metrics` | Published test metrics |
+| POST `/predict` | Estimated probability of the adverse label and model version |
+| POST `/explain` | Score, reference probability and signed feature contributions |
 
-Both bureau dates must precede the application. The debt ratio uses only loans with known nonnegative debt and positive credit. Each history is aggregated by applicant before the joins. A customer with no eligible history has zero counts and missing rates.
+## Data flow
 
-Only installments due and paid before day zero qualify. The query accumulates partial payments by loan, schedule version and installment number. It records the first day the balance was covered. An early or on-time settlement contributes zero days late. The rate excludes unsettled installments, so it cannot measure all missed obligations. Identical payment rows count once, which may undercount genuine equal payments on the same day.
+```mermaid
+flowchart LR
+  U[UCI German Credit] --> S[Stratified split]
+  S --> T[600 training]
+  S --> V[200 validation]
+  S --> H[200 reserved]
+  T --> CV[Five-fold comparison]
+  CV --> L[Local MLflow runs]
+  CV --> F[Frozen model specification]
+  T --> M[Fitted pipeline]
+  F --> M
+  M --> R[Evaluation report]
+  V --> R
+  H --> R
+  M --> P[Shared scoring module]
+  P --> A[FastAPI]
+  P --> D[Streamlit]
+  R --> D
+  R --> A
+```
 
-For an application-only baseline, the single application file is sufficient.
+## Reproduce the research
 
-    .\.venv\Scripts\python.exe risk.py home
+The default `train.py` command fits the recorded specification on the original 600 training rows. It leaves the test report untouched. For the full comparison, install the additional dependencies. With the demo environment activated, run
 
-Use the supplied TARGET for payment difficulties. Do not infer a 12-month default event. Keep raw files private.
+```sh
+python -m pip install -r requirements-benchmark.txt
+python benchmark.py --track
+python train.py --evaluate
+python plot_results.py
+```
 
-## German Credit baseline
+The benchmark logs model parameters, feature names, data hash, runtimes and fold metrics to `artifacts/experiments.db` using MLflow. Omit `--track` to skip logging. Local split indices and candidate results are in `artifacts/`. The [frozen protocol](reports/protocol.json) records the split hash, selected parameters, review budget and version. A mismatched winner or split stops evaluation. The explicit evaluation command reproduces the published report. Reusing this exposed holdout for tuning would bias future estimates.
 
-See [validation report](reports/german.json). On 600 training and 200 validation rows, logistic regression achieved 0.724 ROC AUC, 0.528 average precision and 0.197 Brier score. Predicting the training prevalence for everyone yielded 0.500, 0.300 and 0.210 respectively. Lower Brier is better. The small validation set limits precision. The 200 test rows remain unevaluated.
-
-Seed 42, stratified random splits, original row order required. Preprocessing learns medians, scales and categories on training rows only. Running `risk.py` replaces the dataset-specific report and local joblib model. Running `features.py` writes a separate comparison report and leaves the baseline model unchanged. Load only trusted artifacts.
+[Feature engineering and SQL](EXPERIMENTS.md) covers the baseline, the loan-duration analysis and a separate **Home Credit** pipeline. Its PostgreSQL joins and data checks use synthetic fixtures. The real competition files were unavailable. No Home Credit results are claimed. GitHub Actions runs PostgreSQL tests, builds the model, exercises the UI and API, and checks both containers.

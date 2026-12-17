@@ -4,3 +4,10 @@ artifacts/
 __pycache__/
 .env
 .ipynb_checkpoints/
+mlruns/
+mlartifacts/
+*.db
+*.db-*
+*.log
+catboost_info/
+.streamlit/secrets.toml

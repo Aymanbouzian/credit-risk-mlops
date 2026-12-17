@@ -1,0 +1,57 @@
+{
+  "dataset": "german",
+  "sha256": "b21f3d81db8071257d5ff1deaeba1fd4303b62712e6fcc9715c7a86202cb5871",
+  "split_sha256": "6f986f3d86bca988958b07b8b45394316b035659f0e369471367ce2298180356",
+  "train": 600,
+  "validation": 200,
+  "reserved": 200,
+  "versions": {
+    "pandas": "3.0.5",
+    "scikit-learn": "1.9.0",
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "joblib": "1.5.3",
+    "python": "3.11.9",
+    "catboost": "1.2.10",
+    "lightgbm": "4.7.0",
+    "xgboost": "3.2.0"
+  },
+  "fields": [
+    "checking",
+    "months",
+    "history",
+    "purpose",
+    "amount",
+    "savings",
+    "employment",
+    "installment",
+    "guarantor",
+    "residence",
+    "property",
+    "other_plans",
+    "housing",
+    "credits",
+    "job",
+    "dependents",
+    "telephone"
+  ],
+  "selected": "Random forest · sigmoid",
+  "family": "Random forest",
+  "calibration": "sigmoid",
+  "parameters": {
+    "n_estimators": 250,
+    "min_samples_leaf": 4,
+    "n_jobs": 1,
+    "random_state": 42
+  },
+  "seed": 42,
+  "selection": "Minimum mean five-fold training Brier, alphabetical tie break",
+  "classification_cutoff": 0.5,
+  "primary_review_fraction": 0.1,
+  "sensitivity": [
+    0.05,
+    0.2
+  ],
+  "bootstrap_draws": 2000,
+  "version": "german-e3eceb9601"
+}

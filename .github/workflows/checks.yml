@@ -1,0 +1,47 @@
+name: Credit lab checks
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: lab
+          POSTGRES_PASSWORD: local_ci_only
+          POSTGRES_DB: lab
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lab -d lab" --health-interval 5s
+          --health-timeout 5s --health-retries 8
+    env:
+      CREDIT_RISK_DSN: host=127.0.0.1 dbname=lab user=lab password=local_ci_only
+      OPENBLAS_NUM_THREADS: 1
+      OMP_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements-demo.txt -r requirements-postgres.txt
+      - run: python train.py
+      - run: python -m unittest -v
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose build api
+      - run: docker compose up -d --wait --wait-timeout 120
+      - run: |
+          curl -fsS http://localhost:8000/health
+          curl -fsS http://localhost:8000/metrics
+          curl -fsS http://localhost:8501/_stcore/health
+          python smoke.py
+      - if: always()
+        run: docker compose down
