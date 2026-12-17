@@ -78,7 +78,7 @@ function overview(page) {
     } catch {
       if (page.isConnected && revision === id) {
         $('#score').textContent = '—';
-        $('.score-error').textContent = 'Score unavailable. Check the model service and reload.';
+        $('.score-error').textContent = 'The model could not load. Reload the page to try again.';
       }
     }
   }
@@ -141,7 +141,7 @@ async function render() {
     if (page.isConnected && anchor) $('#' + anchor).scrollIntoView();
   } catch (error) {
     console.error(error);
-    page.innerHTML = `<div class="loading" role="alert"><p>Unable to load this view. Check the local service.</p>
+    page.innerHTML = `<div class="loading" role="alert"><p>Unable to load this view.</p>
       <button class="button">Try again</button></div>`;
     page.querySelector('button').onclick = render;
   }

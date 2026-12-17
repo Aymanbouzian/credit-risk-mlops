@@ -3,12 +3,37 @@ export const pct = (value, digits = 1) => (100 * value).toFixed(digits) + '%';
 export const decimal = value => value.toFixed(3);
 export const count = number => number.toLocaleString('en-US');
 
-export async function request(path, row) {
-  const response = await fetch(path, row && {
-    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(row)
-  });
+async function json(path, options) {
+  const response = await fetch(path, options);
   if (!response.ok) throw new Error(`${path} returned ${response.status}`);
   return response.json();
+}
+
+const files = {
+  '/model/info': 'info.json',
+  '/lab/report': 'report.json',
+  '/lab/explore': 'explore.json'
+};
+let model;
+
+export async function request(path, row) {
+  if (document.documentElement.hasAttribute('data-static')) {
+    // Pages serves only files. All scoring, including explanations, happens locally.
+    if (Object.hasOwn(files, path)) return json(new URL(files[path], import.meta.url));
+    if (path !== '/predict' && path !== '/explain') throw new Error('Unknown demo request');
+    model ??= Promise.all([
+      import('./forest.js'),
+      json(new URL('forest.json', import.meta.url))
+    ]).catch(error => {
+      model = undefined;
+      throw error;
+    });
+    const [{score}, forest] = await model;
+    return score(forest, row, path === '/explain');
+  }
+  return json(path, row && {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(row)
+  });
 }
 
 const paths = {

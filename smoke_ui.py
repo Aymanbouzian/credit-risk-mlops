@@ -1,14 +1,21 @@
-"""Optional browser checks for the running CreditLab dashboard."""
+"""Optional browser checks for the running dashboard or the published Pages demo."""
+
+import argparse
 
 from playwright.sync_api import expect, sync_playwright
 
 BASE = "http://127.0.0.1:8501/"
 
 
-def check(browser, width, height):
+def check(browser, width, height, static_url=None):
     page = browser.new_page(viewport={"width": width, "height": height})
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
+    if static_url:
+        def verify_request(request):
+            if request.method != "GET" or not request.url.startswith(static_url):
+                errors.append(f"Unexpected request to {request.url}")
+        page.on("request", verify_request)
 
     def screen(heading):
         expect(page.locator("h1")).to_contain_text(heading)
@@ -20,11 +27,16 @@ def check(browser, width, height):
         page.locator(f'nav a[href="#{view}"]').click()
 
     def expected(months):
+        if static_url:
+            # Rounded /predict results for the three frozen fictional examples.
+            return {12: "22.2%", 24: "36.6%", 48: "41.8%"}[months]
         row = page.request.get(BASE + "model/info").json()["example"]
         prediction = page.request.post(BASE + "predict", data=dict(row, months=months)).json()
         return f"{prediction['score']:.1%}"
 
-    page.goto(BASE)
+    page.goto(static_url or BASE)
+    if static_url:
+        expect(page.locator("html")).to_have_attribute("data-static", "")
     screen("Same loan")
     score = page.locator("#score")
     expect(score).to_have_text(expected(24))
@@ -67,8 +79,11 @@ def check(browser, width, height):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--static-url", help="URL of the built demo, including trailing slash")
+    args = parser.parse_args()
     with sync_playwright() as playwright:
         chromium = playwright.chromium.launch()
         for viewport in [(1360, 800), (390, 844)]:
-            check(chromium, *viewport)
+            check(chromium, *viewport, static_url=args.static_url)
         chromium.close()
